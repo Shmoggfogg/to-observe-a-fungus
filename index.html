@@ -1,5 +1,269 @@
+
 <!DOCTYPE html>
 <html>
+<head>
+    <title>Particle Simulator</title>
+    <style>
+        body {
+            margin: 0;
+            background: #151515;
+            color: white;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
 
-<p>six seven</p>
+        canvas {
+            display: block;
+        }
+
+        #controls {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: #252525;
+            padding: 15px;
+            border-radius: 8px;
+            width: 180px;
+        }
+
+        button {
+            background: #444;
+            color: white;
+            border: none;
+            padding: 7px;
+            margin-top: 8px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #666;
+        }
+
+        input {
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+<div id="controls">
+    <h3>Particle Simulator</h3>
+
+    <label>Particle count</label>
+    <input type="range" id="count" min="10" max="300" value="100">
+    <span id="countValue">100</span>
+
+    <br><br>
+
+    <label>Simulation speed</label>
+    <input type="range" id="speed" min="1" max="10" value="3">
+    <span id="speedValue">3</span>
+
+    <br><br>
+
+    <button onclick="togglePause()">Pause / Resume</button>
+    <button onclick="reset()">Reset</button>
+
+    <p style="font-size: 12px">
+        Click and drag to attract particles.
+    </p>
+</div>
+
+<canvas id="screen"></canvas>
+
+<script>
+const canvas = document.getElementById("screen");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let particles = [];
+let paused = false;
+
+let mouse = {
+    x: 0,
+    y: 0,
+    down: false
+};
+
+let particleCount = 100;
+let speed = 3;
+
+// Particle class
+class Particle {
+    constructor() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+
+        this.vx = (Math.random() - 0.5) * 4;
+        this.vy = (Math.random() - 0.5) * 4;
+
+        this.radius = 3 + Math.random() * 3;
+        this.mass = this.radius * this.radius;
+
+        this.color = "#55aaff";
+    }
+
+    update() {
+        this.x += this.vx * speed / 3;
+        this.y += this.vy * speed / 3;
+
+        // Wall collisions
+        if (this.x < this.radius ||
+            this.x > canvas.width - this.radius) {
+            this.vx *= -1;
+        }
+
+        if (this.y < this.radius ||
+            this.y > canvas.height - this.radius) {
+            this.vy *= -1;
+        }
+
+        // Mouse attraction
+        if (mouse.down) {
+            let dx = mouse.x - this.x;
+            let dy = mouse.y - this.y;
+
+            let distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance > 1) {
+                this.vx += dx / distance * 0.15;
+                this.vy += dy / distance * 0.15;
+            }
+        }
+    }
+
+    draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.fill();
+    }
+}
+
+// Particle collisions
+function collide(a, b) {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+
+    let distance = Math.sqrt(dx * dx + dy * dy);
+    let minDistance = a.radius + b.radius;
+
+    if (distance < minDistance && distance > 0) {
+        let nx = dx / distance;
+        let ny = dy / distance;
+
+        let overlap = minDistance - distance;
+
+        // Separate particles
+        a.x -= nx * overlap / 2;
+        a.y -= ny * overlap / 2;
+
+        b.x += nx * overlap / 2;
+        b.y += ny * overlap / 2;
+
+        // Relative velocity
+        let dvx = b.vx - a.vx;
+        let dvy = b.vy - a.vy;
+
+        let velocity = dvx * nx + dvy * ny;
+
+        if (velocity > 0) return;
+
+        // Elastic collision
+        let impulse = (2 * velocity) /
+            (a.mass + b.mass);
+
+        a.vx += impulse * b.mass * nx;
+        a.vy += impulse * b.mass * ny;
+
+        b.vx -= impulse * a.mass * nx;
+        b.vy -= impulse * a.mass * ny;
+    }
+}
+
+// Initialize particles
+function reset() {
+    particles = [];
+
+    particleCount = Number(
+        document.getElementById("count").value
+    );
+
+    for (let i = 0; i < particleCount; i++) {
+        particles.push(new Particle());
+    }
+}
+
+// Main simulation loop
+function simulate() {
+    requestAnimationFrame(simulate);
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (!paused) {
+        // Update particles
+        for (let p of particles) {
+            p.update();
+        }
+
+        // Check collisions
+        for (let i = 0; i < particles.length; i++) {
+            for (let j = i + 1; j < particles.length; j++) {
+                collide(particles[i], particles[j]);
+            }
+        }
+    }
+
+    // Draw particles
+    for (let p of particles) {
+        p.draw();
+    }
+}
+
+// Controls
+function togglePause() {
+    paused = !paused;
+}
+
+document.getElementById("count").oninput = function() {
+    document.getElementById("countValue").textContent = this.value;
+    reset();
+};
+
+document.getElementById("speed").oninput = function() {
+    speed = Number(this.value);
+    document.getElementById("speedValue").textContent = this.value;
+};
+
+// Mouse controls
+canvas.addEventListener("mousedown", () => {
+    mouse.down = true;
+});
+
+canvas.addEventListener("mouseup", () => {
+    mouse.down = false;
+});
+
+canvas.addEventListener("mousemove", (e) => {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+});
+
+canvas.addEventListener("mouseleave", () => {
+    mouse.down = false;
+});
+
+// Resize canvas
+window.addEventListener("resize", () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+});
+
+reset();
+simulate();
+</script>
+
+</body>
 </html>
